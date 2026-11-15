@@ -1,0 +1,70 @@
+# Tests the site, keeps it in sync with the Get Fed Google Sheet, and publishes it to GitHub Pages.
+# One-time setup: repo Settings → Pages → "Build and deployment" → Source: GitHub Actions.
+name: Site
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    - cron: "17 19 * * *" # every day at 03:17 Singapore time
+  workflow_dispatch: # the "Run workflow" button on the Actions tab
+
+permissions:
+  contents: read
+
+concurrency:
+  group: site-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # to commit data/spots.json after a sync
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Pull the latest spots from the Google Sheet
+        if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+        run: node scripts/sync-sheet.mjs
+
+      - name: Run tests
+        run: node --test
+
+      - name: Save the synced data
+        if: (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main'
+        run: |
+          if git diff --quiet -- data/spots.json; then
+            echo "No changes in the sheet."
+          else
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add data/spots.json
+            git commit -m "Sync spots from the Get Fed sheet"
+            git push
+          fi
+
+      - name: Collect the files that make up the site
+        run: |
+          mkdir _site
+          cp -r index.html 404.html robots.txt site.webmanifest assets vendor data _site/
+
+      - uses: actions/upload-pages-artifact@v3
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        with:
+          path: _site
+
+  deploy:
+    needs: build
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

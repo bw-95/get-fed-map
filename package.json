@@ -1,0 +1,13 @@
+{
+  "name": "get-fed-map",
+  "private": true,
+  "type": "module",
+  "description": "Interactive map of Get Fed food spots. A static site with no dependencies and no build step.",
+  "scripts": {
+    "start": "python3 -m http.server 8080",
+    "test": "node --test",
+    "sync": "node scripts/sync-sheet.mjs",
+    "dish-photos": "node scripts/dish-photos.mjs"
+  },
+  "engines": { "node": ">=20" }
+}
